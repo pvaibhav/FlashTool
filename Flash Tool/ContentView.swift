@@ -8,14 +8,31 @@
 import SwiftUI
 
 struct ContentView: View {
+    @State private var model = AppModel()
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        Group {
+            switch model.phase {
+            case .setup:
+                SetupView(model: model)
+            case .working:
+                ActivityView(model: model)
+            case .finished, .failed:
+                ResultView(model: model)
+            }
         }
-        .padding()
+        .frame(width: 440, height: 520)
+        .animation(.snappy, value: model.phase)
+        .sheet(isPresented: $model.isConfirming) {
+            if let disk = model.selectedDisk, let image = model.image {
+                ConfirmSheet(
+                    disk: disk,
+                    image: image,
+                    onConfirm: { model.confirmFlash() },
+                    onCancel: { model.isConfirming = false }
+                )
+            }
+        }
     }
 }
 
