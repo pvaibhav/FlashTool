@@ -49,6 +49,15 @@ nonisolated struct FlashDisk: Identifiable, Hashable, Sendable {
         return parts.joined(separator: " · ")
     }
 
+    /// Everything VoiceOver should hear about this device, in one phrase.
+    var accessibilityDescription: String {
+        var text = "\(title), \(Format.size(size)), \(busProtocol ?? "disk"), \(bsdName)"
+        if !volumeNames.isEmpty {
+            text += ", containing \(volumeNames.joined(separator: ", "))"
+        }
+        return text
+    }
+
     var icon: String {
         (busProtocol == "Secure Digital" || mediaName.localizedCaseInsensitiveContains("SD"))
             ? "sdcard"
@@ -73,7 +82,7 @@ nonisolated struct FlashDisk: Identifiable, Hashable, Sendable {
     }
 }
 
-extension FlashDisk {
+nonisolated extension FlashDisk {
     /// Builds a disk from a DiskArbitration description dictionary.
     init(bsdName: String, description: [String: Any]) {
         func string(_ key: CFString) -> String? {

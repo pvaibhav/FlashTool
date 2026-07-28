@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var model = AppModel()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -21,8 +22,11 @@ struct ContentView: View {
                 ResultView(model: model)
             }
         }
-        .frame(width: 440, height: 520)
-        .animation(.snappy, value: model.phase)
+        // A minimum rather than a fixed height, so the window grows instead of
+        // clipping when the user turns up the system text size.
+        .frame(width: 440)
+        .frame(minHeight: 520)
+        .animation(reduceMotion ? nil : .snappy, value: model.phase)
         .sheet(isPresented: $model.isConfirming) {
             if let disk = model.selectedDisk, let image = model.image {
                 ConfirmSheet(
@@ -31,6 +35,27 @@ struct ContentView: View {
                     onConfirm: { model.confirmFlash() },
                     onCancel: { model.isConfirming = false }
                 )
+            }
+        }
+        .onAppear {
+            #if DEBUG
+            model.applyLaunchArguments()
+            #endif
+        }
+        .onChange(of: model.phase) { _, phase in
+            switch phase {
+            case .finished:
+                AccessibilityNotification.Announcement(model.summary.map {
+                    "\($0.diskTitle) was flashed and ejected. You can remove it now."
+                } ?? "Finished").post()
+            case .failed:
+                AccessibilityNotification.Announcement(
+                    model.errorMessage ?? "Flashing could not be finished."
+                ).post()
+            case .working:
+                AccessibilityNotification.Announcement("Writing started").post()
+            case .setup:
+                break
             }
         }
     }

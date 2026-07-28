@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 
 struct SetupView: View {
     @Bindable var model: AppModel
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var isTargeted = false
     @State private var isChoosingFile = false
 
@@ -17,6 +18,7 @@ struct SetupView: View {
             destinationSection
             Toggle("Verify after writing", isOn: $model.verifyAfterWrite)
                 .help("Reads the card back and compares it with the image. Takes about twice as long.")
+                .accessibilityHint("Checks the card by reading it back after writing")
             Spacer(minLength: 0)
             footer
         }
@@ -44,6 +46,7 @@ struct SetupView: View {
                 Image(systemName: "doc.fill")
                     .font(.system(size: 26))
                     .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(image.fileName)
                         .font(.headline)
@@ -53,6 +56,8 @@ struct SetupView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Selected image: \(image.fileName), \(subtitle(for: image))")
                 Spacer(minLength: 0)
                 Button {
                     model.clearImage()
@@ -63,15 +68,23 @@ struct SetupView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Choose a different image")
+                .accessibilityLabel("Remove selected image")
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                // Filled panels are subtle by design; give them an edge when
+                // the user has asked for more contrast.
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(.separator, lineWidth: contrast == .increased ? 1 : 0)
+            )
         } else {
             VStack(spacing: 10) {
                 Image(systemName: "arrow.down.doc")
                     .font(.system(size: 30, weight: .light))
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 Text("Drop a disk image here")
                     .font(.headline)
                 Text("An .img file, or a .zip containing one")
@@ -79,17 +92,23 @@ struct SetupView: View {
                     .foregroundStyle(.secondary)
                 Button("Choose File…") { isChoosingFile = true }
                     .padding(.top, 2)
+                    .accessibilityHint("Opens a file chooser")
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 26)
             .background(
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(
-                        isTargeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary),
+                        isTargeted
+                            ? AnyShapeStyle(Color.accentColor)
+                            : AnyShapeStyle(contrast == .increased ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary)),
                         style: StrokeStyle(lineWidth: isTargeted ? 2 : 1.5, dash: [6, 4])
                     )
             )
             .animation(.easeOut(duration: 0.15), value: isTargeted)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Disk image")
+            .accessibilityHint("Drop an .img file, or a .zip containing one, here")
         }
 
         if let message = model.fileMessage {
@@ -97,6 +116,7 @@ struct SetupView: View {
                 .font(.callout)
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(message)
         }
     }
 
@@ -114,6 +134,7 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Write to")
                 .font(.headline)
+                .accessibilityAddTraits(.isHeader)
 
             if model.disks.isEmpty {
                 Label("Insert an SD card to continue.", systemImage: "sdcard")
@@ -147,7 +168,11 @@ struct SetupView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(disk.title), \(disk.subtitle)")
+                .help(disk.volumeNames.isEmpty
+                      ? "\(disk.title) — \(disk.subtitle)"
+                      : "\(disk.title) — \(disk.subtitle), containing \(disk.volumeNames.joined(separator: ", "))")
+                .accessibilityLabel(disk.accessibilityDescription)
+                .accessibilityHint("Writes the image to this device")
                 .accessibilityAddTraits(model.selectedDisk?.id == disk.id ? .isSelected : [])
             }
         }
@@ -173,8 +198,8 @@ struct SetupView: View {
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .tint(.red)
             .disabled(!model.canFlash)
+            .accessibilityHint("Asks you to confirm before erasing the card")
         }
         .frame(maxWidth: .infinity)
     }
@@ -184,6 +209,7 @@ struct DiskRow: View {
     let disk: FlashDisk
     let isSelected: Bool
     let showsChoice: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(spacing: 12) {
@@ -191,6 +217,7 @@ struct DiskRow: View {
                 .font(.system(size: 24))
                 .foregroundStyle(.tint)
                 .frame(width: 30)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(disk.title)
@@ -210,9 +237,12 @@ struct DiskRow: View {
             Spacer(minLength: 0)
 
             if showsChoice {
+                // A shape as well as a colour, so selection is visible without
+                // relying on colour perception.
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18))
                     .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                    .accessibilityHidden(true)
             }
         }
         .padding(14)
@@ -220,7 +250,10 @@ struct DiskRow: View {
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.accentColor, lineWidth: isSelected && showsChoice ? 2 : 0)
+                .strokeBorder(
+                    isSelected && showsChoice ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator),
+                    lineWidth: isSelected && showsChoice ? 2 : (contrast == .increased ? 1 : 0)
+                )
         )
     }
 }

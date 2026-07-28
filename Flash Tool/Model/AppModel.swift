@@ -34,6 +34,7 @@ final class AppModel {
     var fileMessage: String?
 
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var activity: NSObjectProtocol?
 
     var disks: [FlashDisk] { watcher.disks }
 
@@ -113,6 +114,9 @@ final class AppModel {
     }
 
     private func perform(image: LoadedImage, disk: FlashDisk) async {
+        beginBusy()
+        defer { endBusy() }
+
         do {
             try await watcher.unmount(disk)
 
@@ -121,7 +125,8 @@ final class AppModel {
                 disk: disk,
                 verify: verifyAfterWrite
             ) { [weak self] progress in
-                Task { @MainActor in self?.progress = progress }
+                guard let self else { return }
+                Task { @MainActor in self.progress = progress }
             }
 
             let work = Task.detached(priority: .userInitiated) { try flasher.run() }
@@ -146,6 +151,22 @@ final class AppModel {
             errorMessage = describe(error)
             phase = .failed
         }
+    }
+
+    /// Keeps the Mac awake and warns before quitting, for as long as a card is
+    /// being written.
+    private func beginBusy() {
+        AppDelegate.isFlashing = true
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled, .automaticTerminationDisabled],
+            reason: "Writing a disk image to a card"
+        )
+    }
+
+    private func endBusy() {
+        AppDelegate.isFlashing = false
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
     }
 
     private func describe(_ error: Error) -> String {

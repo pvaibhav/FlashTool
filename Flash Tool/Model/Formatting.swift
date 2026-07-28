@@ -28,6 +28,18 @@ nonisolated enum Format {
         return rest == 0 ? "about \(hours) hr left" : "about \(hours) hr \(rest) min left"
     }
 
+    /// Same estimate, worded for VoiceOver rather than for a status line.
+    static func spokenRemaining(_ seconds: Double?) -> String {
+        guard let seconds, seconds.isFinite, seconds >= 0 else { return "estimating time remaining" }
+        if seconds < 60 { return "less than a minute remaining" }
+        let minutes = Int((seconds / 60).rounded())
+        if minutes < 60 { return "about \(minutes) minute\(minutes == 1 ? "" : "s") remaining" }
+        let hours = minutes / 60
+        let rest = minutes % 60
+        let hourText = "about \(hours) hour\(hours == 1 ? "" : "s")"
+        return rest == 0 ? "\(hourText) remaining" : "\(hourText) \(rest) minutes remaining"
+    }
+
     /// "48s", "3m 07s"
     static func duration(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())
